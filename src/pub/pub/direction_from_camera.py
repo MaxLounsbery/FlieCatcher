@@ -7,11 +7,15 @@ import time
 WIDTH = 1640
 HEIGHT = 1232
 
+SHRUNKWIDTH = 640
+SHRUNKHEIGHT = 480
+
 class CameraWorker:
     def __init__(self):
         self.picam2 = Picamera2()
         config = self.picam2.create_still_configuration(
-            main={"size": (WIDTH, HEIGHT)}, queue=False
+                # NOTE: DO NOT CHANGE THE FORMAT TO RGB-ORDERED, RGB888 IS WHAT WE WANT
+                main={"size": (WIDTH, HEIGHT), "format": "RGB888"}, queue=False
         )
         self.picam2.configure(config)
         self.picam2.start()
@@ -23,57 +27,93 @@ class CameraWorker:
 class ImageProcessor:
     def __init__(
         self,
-        targetR=255,
-        targetG=0,
-        targetB=0,
+        targetHue=0,
+        # drops whites/grays
+        # NOTE: if we get false hits on skin/wood, increase this or offset
+        minSaturation=100,
+        # drops black values
+        # NOTE: if the drone isn't detected, decrease this or tolerance, mayyybe increase minSaturation
+        minValue=50,
+        # determines what colors near red are accepted
+        tolerance=10,
+
+
         # what x, y on the image represents a centered point
         centerX=WIDTH / 2,
         centerY=HEIGHT / 2,
         # angle (degrees) off of the center point that relative angles are measured from
         # 0 is straight right of center, increasing counterclockwise (90 is straight up)
         baseAngle=0,
+
     ):
-        self.targetR = targetR / 255
-        self.targetG = targetG / 255
-        self.targetB = targetB / 255
+        self.targetHue = targetHue
+        self.minSaturation = minSaturation
+        self.minValue = minValue
+        self.tolerance = tolerance
 
         self.centerX = centerX
         self.centerY = centerY
 
         self.baseAngle = baseAngle
 
-    def highlighted(self, image, blur=False):
+    def highlighted(self, image, blur=True):
         """
-        given a RGB888 image of dimensions (imageX, imageY, 3) in BGR order 
+        given a RGB888 image of dimensions (HEIGHT, WIDTH, 3) in BGR order 
         
-        returns a 'highlighted' int16_t version that prioritizes targetted colors
-        and disincentivizes untargeted colors
+        returns a 'highlighted' float32 version that prioritizes the targetted hue,
+        with higher saturation breaking ties between pixels of equally close hue
+
+        hues too far away (self.tolerance) are ignored
 
         if blur, the result is gaussian blurred so single noisy pixels are smoothed out
         """
-        b, g, r = np.split(image, 3, axis=2)
 
-        # gets their distance from 255/2, represents how strongly we want each color
-        # white light will be discounted twice if the color we want is pure
-        r = (2 * self.targetR - 1) * r.astype(np.int16)
-        g = (2 * self.targetG - 1) * g.astype(np.int16)
-        b = (2 * self.targetB - 1) * b.astype(np.int16)
+        hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV) #OpenCV hue is 0-179
+        h, s, v = cv2.split(hsv)
 
-        highlight = r + g + b
+        #hue wraps around at 180
+        hue_dist = np.abs(h.astype(np.int16) - self.targetHue)
+        hue_dist = np.minimum(hue_dist, 180 - hue_dist)
 
-        # GaussianBlur drops the single channel axis, so add it back to keep the shape the same
+        #only pixels within the tolerance accepted
+        hue_score = np.maximum(self.tolerance - hue_dist, 0).astype(np.float32)
+
+        #saturation is secondary to hue: s / 256 is always below 1, so it can only break ties
+        #between pixels whose hue scores are equal, never outweigh a closer hue
+        highlight = np.where(hue_score > 0, hue_score + s / 256, 0).astype(np.float32)
+
+        #gray, white, and very dark pixels have nonsensical hues
+        #if saturation below minimum or value below minimum, set to 0
+        highlight[(s < self.minSaturation) | (v < self.minValue)] = 0
+        
+
         if blur:
-            highlight = cv2.GaussianBlur(highlight, (15, 15), 0)[:, :, np.newaxis]
+            highlight = cv2.GaussianBlur(highlight, (7, 7), 0)
 
-        return highlight
+        # add the single channel axis back so the shape is (HEIGHT, WIDTH, 1) either way
+        return highlight[:, :, np.newaxis]
 
-    def targetPoint(self, image):
+    def shrunk(self, image):
         """
-        given a RGB888 image of dimensions (imageX, imageY, 3) in BGR order
+        given a RGB888 image in BGR order
+
+        returns the image shrunk to SHRUNKWIDTHxSHRUNKHEIGHT
+        """
+
+        # shouldn't lose any detectable red if using INTER_AREA
+        return cv2.resize(image, (SHRUNKWIDTH, SHRUNKHEIGHT), interpolation=cv2.INTER_AREA)
+        
+
+    def targetPoint(self, image, shrink=True):
+        """
+        given a RGB888 image of dimensions (HEIGHT, WIDTH, 3) in BGR order
 
         returns the (x, y) of the most 'targeted' point in the image,
         or None if nothing in the image is targeted
         """
+        # shrink to shorten processing times, shouldn't have an accuracy cost
+        if shrink:
+            image = self.shrunk(image)
         highlight = self.highlighted(image, blur=True)[:, :, 0]
 
         # flat index of the strongest point, converted back to (row, col)
@@ -83,11 +123,14 @@ class ImageProcessor:
         if highlight[y, x] <= 0:
             return None
 
-        return int(x), int(y)
+        x, y= int(x), int(y)
+        if shrink:
+            x, y = int(x * WIDTH / SHRUNKWIDTH), int(y * HEIGHT / SHRUNKHEIGHT)
+        return x, y
 
     def angleToTarget(self, image):
         """
-        given a RGB888 image of dimensions (imageX, imageY, 3) in BGR order
+        given a RGB888 image of dimensions (HEIGHT, WIDTH, 3) in BGR order
 
         returns the angle (degrees) from the center point to the target point,
         0 is straight right of center, increasing counterclockwise, in the range (-180, 180]
@@ -106,7 +149,7 @@ class ImageProcessor:
 
     def relativeAngle(self, image):
         """
-        given a RGB888 image of dimensions (imageX, imageY, 3) in BGR order
+        given a RGB888 image of dimensions (HEIGHT, WIDTH, 3) in BGR order
 
         returns the angle (degrees) of the target point relative to baseAngle,
         positive is counterclockwise of baseAngle, in the range (-180, 180]
@@ -125,7 +168,7 @@ class ImageProcessor:
 
     def relativeVector(self, image):
         """
-        given a RGB888 image of dimensions (imageX, imageY, 3) in BGR order
+        given a RGB888 image of dimensions (HEIGHT, WIDTH, 3) in BGR order
 
         returns (angle, distance) of the target point, where angle (degrees) is relative to
         baseAngle in the range (-180, 180] and distance is pixels from the center point

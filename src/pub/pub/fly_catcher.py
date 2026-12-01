@@ -62,7 +62,7 @@ class CatcherPub(Node):
 
     def timer_callback(self):
         ANGLE_TOLERANCE = 10
-        DIST_TOLERANCE = 15
+        DIST_TOLERANCE = 40
         MIN_ANGLE = -45
         MAX_ANGLE = 45
 
@@ -96,6 +96,11 @@ class CatcherPub(Node):
         # Set accel tests (assumes the center of the frame is safe)
         if self.distance > DIST_TOLERANCE and MIN_ANGLE < self.relative_angle < MAX_ANGLE:
             speed = 1
+
+        # intentionally not an 'elif'. If the drone is close, lets not bother spinning in place
+        if self.distance <= DIST_TOLERANCE:
+            speed = 0
+            heading = 0
 
         self.set_twist(speed, heading)
 
