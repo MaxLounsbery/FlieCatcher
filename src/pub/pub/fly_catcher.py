@@ -102,7 +102,10 @@ class CatcherPub(Node):
 def main():
     rclpy.init()
     catcher_pub = CatcherPub()
-    rclpy.spin(catcher_pub)
+    try:
+        rclpy.spin(catcher_pub)
+    except KeyboardInterrupt:
+        print("Bye!")
     rclpy.shutdown()
 
 if __name__ == "__main__":
