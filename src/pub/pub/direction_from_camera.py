@@ -4,18 +4,20 @@ import numpy as np
 import cv2
 import time
 
+WIDTH = 1640
+HEIGHT = 1232
+
 class CameraWorker:
     def __init__(self):
         self.picam2 = Picamera2()
-        config = self.picam2.create_preview_configuration(
-            main={"size": (640, 480), "format": "RGB888"}, queue=False
+        config = self.picam2.create_still_configuration(
+            main={"size": (WIDTH, HEIGHT)}, queue=False
         )
         self.picam2.configure(config)
         self.picam2.start()
-        self.picam2.capture_file("camera_view.jpg")
 
     def getImage(self):
-        return self.picam2.capture_array()  # of shape (480, 640, 3), in BGR order
+        return self.picam2.capture_array()  # of shape (HEIGHT, WIDTH, 3), in BGR order
 
 
 class ImageProcessor:
@@ -24,12 +26,9 @@ class ImageProcessor:
         targetR=255,
         targetG=0,
         targetB=0,
-        # size of given images
-        imageX=640,
-        imageY=480,
         # what x, y on the image represents a centered point
-        centerX=320,
-        centerY=240,
+        centerX=WIDTH / 2,
+        centerY=HEIGHT / 2,
         # angle (degrees) off of the center point that relative angles are measured from
         # 0 is straight right of center, increasing counterclockwise (90 is straight up)
         baseAngle=0,
@@ -37,9 +36,6 @@ class ImageProcessor:
         self.targetR = targetR / 255
         self.targetG = targetG / 255
         self.targetB = targetB / 255
-
-        self.imageX = imageX
-        self.imageY = imageY
 
         self.centerX = centerX
         self.centerY = centerY
