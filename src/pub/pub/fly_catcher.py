@@ -104,9 +104,9 @@ def main():
     catcher_pub = CatcherPub()
     try:
         rclpy.spin(catcher_pub)
+        rclpy.shutdown()
     except KeyboardInterrupt:
         print("Bye!")
-    rclpy.shutdown()
 
 if __name__ == "__main__":
     main()
