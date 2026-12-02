@@ -27,17 +27,10 @@ class CameraWorker:
 class ImageProcessor:
     def __init__(
         self,
-        targetHue=0,
-        # drops whites/grays
-        # NOTE: if we get false hits on skin/wood, increase this or offset
-        minSaturation=100,
-        # drops black values
-        # NOTE: if the drone isn't detected, decrease this or tolerance, mayyybe increase minSaturation
-        minValue=50,
-        # determines what colors near red are accepted
-        tolerance=10,
-
-
+        # color to target, each 0-255
+        targetR=255,
+        targetG=0,
+        targetB=0,
         # what x, y on the image represents a centered point
         centerX=WIDTH / 2,
         centerY=HEIGHT / 2,
@@ -46,10 +39,9 @@ class ImageProcessor:
         baseAngle=0,
 
     ):
-        self.targetHue = targetHue
-        self.minSaturation = minSaturation
-        self.minValue = minValue
-        self.tolerance = tolerance
+        self.targetR = targetR / 255
+        self.targetG = targetG / 255
+        self.targetB = targetB / 255
 
         self.centerX = centerX
         self.centerY = centerY
@@ -60,33 +52,24 @@ class ImageProcessor:
         """
         given a RGB888 image of dimensions (HEIGHT, WIDTH, 3) in BGR order 
         
-        returns a 'highlighted' float32 version that prioritizes the targetted hue,
-        with higher saturation breaking ties between pixels of equally close hue
-
-        hues too far away (self.tolerance) are ignored
+        returns a 'highlighted' float32 version that prioritizes targetted colors
+        and disincentivizes untargeted colors
 
         if blur, the result is gaussian blurred so single noisy pixels are smoothed out
         """
+        b, g, r = cv2.split(image)
 
-        hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV) #OpenCV hue is 0-179
-        h, s, v = cv2.split(hsv)
+        # gets their distance from 255/2, represents how strongly we want each color
+        # white light will be discounted twice if the color we want is pure
+        # (for pure red: r - g - b, so whites/grays score negative and black scores 0)
+        r = np.float32(2 * self.targetR - 1) * r.astype(np.float32)
+        g = np.float32(2 * self.targetG - 1) * g.astype(np.float32)
+        b = np.float32(2 * self.targetB - 1) * b.astype(np.float32)
 
-        #hue wraps around at 180
-        hue_dist = np.abs(h.astype(np.int16) - self.targetHue)
-        hue_dist = np.minimum(hue_dist, 180 - hue_dist)
+        highlight = r + g + b
 
-        #only pixels within the tolerance accepted
-        hue_score = np.maximum(self.tolerance - hue_dist, 0).astype(np.float32)
-
-        #saturation is secondary to hue: s / 256 is always below 1, so it can only break ties
-        #between pixels whose hue scores are equal, never outweigh a closer hue
-        highlight = np.where(hue_score > 0, hue_score + s / 256, 0).astype(np.float32)
-
-        #gray, white, and very dark pixels have nonsensical hues
-        #if saturation below minimum or value below minimum, set to 0
-        highlight[(s < self.minSaturation) | (v < self.minValue)] = 0
-        
-
+        # blurring after highlighting gives the same result as blurring before (both are
+        # weighted sums), but only blurs one channel instead of three
         if blur:
             highlight = cv2.GaussianBlur(highlight, (7, 7), 0)
 
