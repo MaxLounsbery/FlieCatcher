@@ -63,8 +63,9 @@ class CatcherPub(Node):
 
     def set_twist_pid(self, distance, relative_angle):
         control = Twist()
-        control.linear.x = float(distance) / 20.0
-        control.angular.z = float(relative_angle) / (math.pi / 4.0)
+        # scale to 1 and -1, then to each control values clamp
+        control.linear.x = (float(distance) / 925.0) / 0.5 # ~ -0.5 to 0.5 925 max distance
+        control.angular.z = (float(relative_angle) / 180.0) * 4.0 # ~ -4 to 4
         self.publisher.publish(control)
 
     def timer_callback(self):
