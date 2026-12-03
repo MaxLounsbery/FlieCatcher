@@ -64,7 +64,7 @@ class CatcherPub(Node):
     def set_twist_pid(self, distance, relative_angle):
         control = Twist()
         # scale to 1 and -1, then to each control values clamp
-        control.linear.x = (float(distance) / 925.0) / 0.5 # ~ -0.5 to 0.5 925 max distance
+        control.linear.x = 0.25 * (float(distance) / 925.0) / 0.5 # ~ -0.5 to 0.5 925 max distance
         control.angular.z = 0.25 * (float(relative_angle) / 180.0) * 4.0 # ~ -4 to 4
         self.publisher.publish(control)
 
@@ -112,7 +112,11 @@ class CatcherPub(Node):
         else:
             self.distance = 0
 
-        self.set_twist_pid(self.distance, self.relative_angle)
+        if self.distance <= DIST_TOLERANCE:
+            self.relative_angle = 0
+            self.distance = 0
+
+        self.set_twist_pid(self.distance, self.relative_angle * -1.0)
 
 def main():
     rclpy.init()
