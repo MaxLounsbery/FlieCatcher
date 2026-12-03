@@ -88,10 +88,10 @@ class CatcherPub(Node):
             print(f"Drone detected at distance: {self.distance} and relative angle: {self.relative_angle}")
         # self.relative_angle, distance = vector if vector is not None else (self.relative_angle, float("infinity"))
 
-        if self.prev_relative_angle >= self.prev_len:
+        if self.prev_relative_angle.size >= self.prev_len:
             self.prev_relative_angle = np.delete(self.prev_relative_angle, 0)
         self.prev_relative_angle = np.append(self.prev_relative_angle, self.relative_angle)
-        if self.prev_distance >= self.prev_len:
+        if self.prev_distance.size >= self.prev_len:
             self.prev_distance = np.delete(self.prev_distance, 0)
         self.prev_distance = np.append(self.prev_distance, self.distance)
 
