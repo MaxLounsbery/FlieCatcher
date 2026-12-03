@@ -17,7 +17,9 @@ class CatcherPub(Node):
     def __init__(self):
         super().__init__('pub')
 
-        self.relative_angle = 0
+        self.prev_relative_angle = np.array([])
+        self.prev_distance = np.array([])
+        self.prev_len = 5
 
         param = Parameter()
         param.name = "safety_override"
@@ -86,37 +88,26 @@ class CatcherPub(Node):
             print(f"Drone detected at distance: {self.distance} and relative angle: {self.relative_angle}")
         # self.relative_angle, distance = vector if vector is not None else (self.relative_angle, float("infinity"))
 
-        
-        speed, heading = 0,0
-        if abs(self.relative_angle) <= ANGLE_TOLERANCE:
-            # do nothing, heading stays 0
-            pass
-        elif self.relative_angle > 0:
-            # NOTE: might need to flip these back?
-            #       if camera is on floor looking up, heading might be reversed
-            heading = -1
-        elif self.relative_angle < 0:
-            heading = 1
+        if self.prev_relative_angle >= self.prev_len:
+            self.prev_relative_angle = np.delete(self.prev_relative_angle, 0)
+        self.prev_relative_angle = np.append(self.prev_relative_angle, self.relative_angle)
+        if self.prev_distance >= self.prev_len:
+            self.prev_distance = np.delete(self.prev_distance, 0)
+        self.prev_distance = np.append(self.prev_distance, self.distance)
 
-        # Set accel tests (assumes the center of the frame is safe)
-        if self.distance > DIST_TOLERANCE and MIN_ANGLE < self.relative_angle < MAX_ANGLE:
-            speed = 1
+        median_relative_angle = np.median(self.prev_relative_angle)
+        median_distance = np.median(self.prev_distance)
 
-        # intentionally not an 'elif'. If the drone is close, lets not bother spinning in place
-        if self.distance <= DIST_TOLERANCE:
-            speed = 0
-            heading = 0
+        if median_distance <= DIST_TOLERANCE:
+            median_relative_angle = 0
+            median_distance = 0
 
-        if self.distance <= DIST_TOLERANCE:
-            self.relative_angle = 0
-            self.distance = 0
-
-        if abs(self.relative_angle) <= ANGLE_TOLERANCE:
-            self.relative_angle = 0
+        if abs(median_relative_angle) <= ANGLE_TOLERANCE:
+            median_relative_angle = 0
         else:
-            self.distance = 0
+            median_distance = 0
 
-        self.set_twist_pid(self.distance, self.relative_angle * -1.0)
+        self.set_twist_pid(median_distance, median_relative_angle * -1.0)
 
 def main():
     rclpy.init()
