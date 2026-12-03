@@ -9,6 +9,7 @@ from picamera2 import Picamera2, Preview
 import numpy as np
 import cv2
 import time
+import math
 
 from .direction_from_camera import ImageProcessor, CameraWorker, WIDTH, HEIGHT
 
@@ -62,8 +63,8 @@ class CatcherPub(Node):
 
     def set_twist_pid(self, distance, relative_angle):
         control = Twist()
-        control.linear.x = float(distance) / 200.0
-        control.angular.z = float(relative_angle) / 45.0
+        control.linear.x = float(distance) / 20.0
+        control.angular.z = float(relative_angle) / (math.pi / 4.0)
         self.publisher.publish(control)
 
     def timer_callback(self):
