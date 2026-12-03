@@ -27,7 +27,7 @@ class CatcherPub(Node):
         self.publisher = self.create_publisher(Twist, '/rogue/cmd_vel', 10)
         self.camera = CameraWorker()
         # TODO: tune angle offset
-        self.image_processor = ImageProcessor(baseAngle=90)
+        self.image_processor = ImageProcessor(centerX=810, centerY=450, baseAngle=90)
 
         self.create_timer(0.1, self.timer_callback)
 
