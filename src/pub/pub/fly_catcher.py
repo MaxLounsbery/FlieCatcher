@@ -10,7 +10,7 @@ import numpy as np
 import cv2
 import time
 
-from .direction_from_camera import ImageProcessor, CameraWorker 
+from .direction_from_camera import ImageProcessor, CameraWorker, WIDTH, HEIGHT
 
 class CatcherPub(Node):
     def __init__(self):
@@ -60,9 +60,15 @@ class CatcherPub(Node):
         control.angular.z = float(offset)
         self.publisher.publish(control)
 
+    def set_twist_pid(self, distance, relative_angle):
+        control = Twist()
+        control.linear.x = float(distance) / 200.0
+        control.angular.z = float(relative_angle) / 45.0
+        self.publisher.publish(control)
+
     def timer_callback(self):
-        ANGLE_TOLERANCE = 10
-        DIST_TOLERANCE = 40
+        ANGLE_TOLERANCE = 15
+        DIST_TOLERANCE = 60
         MIN_ANGLE = -45
         MAX_ANGLE = 45
 
@@ -80,9 +86,6 @@ class CatcherPub(Node):
 
         
         speed, heading = 0,0
-        # Set heading tests
-        # control = relative_angle / 180
-        # catcher_pub.set_heading(control)
         if abs(self.relative_angle) <= ANGLE_TOLERANCE:
             # do nothing, heading stays 0
             pass
@@ -102,7 +105,7 @@ class CatcherPub(Node):
             speed = 0
             heading = 0
 
-        self.set_twist(speed, heading)
+        self.set_twist_pid(speed, heading)
 
 def main():
     rclpy.init()
