@@ -30,7 +30,7 @@ class CatcherPub(Node):
         # TODO: tune angle offset
         self.image_processor = ImageProcessor(centerX=810, centerY=450, baseAngle=90)
 
-        self.create_timer(0.1, self.timer_callback)
+        self.create_timer(0.01, self.timer_callback)
 
     def set_param(self, param_path, param):
         client = self.create_client(SetParameters, param_path)
@@ -65,7 +65,7 @@ class CatcherPub(Node):
         control = Twist()
         # scale to 1 and -1, then to each control values clamp
         control.linear.x = (float(distance) / 925.0) / 0.5 # ~ -0.5 to 0.5 925 max distance
-        control.angular.z = (float(relative_angle) / 180.0) * 4.0 # ~ -4 to 4
+        control.angular.z = 0.25 * (float(relative_angle) / 180.0) * 4.0 # ~ -4 to 4
         self.publisher.publish(control)
 
     def timer_callback(self):
@@ -107,7 +107,7 @@ class CatcherPub(Node):
             speed = 0
             heading = 0
 
-        self.set_twist_pid(speed, heading)
+        self.set_twist_pid(self.distance, self.relative_angle)
 
 def main():
     rclpy.init()
