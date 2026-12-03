@@ -107,13 +107,13 @@ class CatcherPub(Node):
             speed = 0
             heading = 0
 
-        if self.relative_angle <= ANGLE_TOLERANCE:
-            self.relative_angle = 0
-        else:
-            self.distance = 0
-
         if self.distance <= DIST_TOLERANCE:
             self.relative_angle = 0
+            self.distance = 0
+
+        if abs(self.relative_angle) <= ANGLE_TOLERANCE:
+            self.relative_angle = 0
+        else:
             self.distance = 0
 
         self.set_twist_pid(self.distance, self.relative_angle * -1.0)
