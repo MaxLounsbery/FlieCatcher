@@ -28,7 +28,7 @@ class CatcherPub(Node):
         self.publisher = self.create_publisher(Twist, '/rogue/cmd_vel', 10)
         self.camera = CameraWorker()
         # TODO: tune angle offset
-        self.image_processor = ImageProcessor(centerX=810, centerY=450, baseAngle=90)
+        self.image_processor = ImageProcessor(baseAngle=90) # center is 810, 450 (dec 3)
 
         self.create_timer(0.01, self.timer_callback)
 
@@ -64,8 +64,8 @@ class CatcherPub(Node):
     def set_twist_pid(self, distance, relative_angle):
         control = Twist()
         # scale to 1 and -1, then to each control values clamp
-        control.linear.x = 0.25 * (float(distance) / 925.0) / 0.5 # ~ -0.5 to 0.5 925 max distance
-        control.angular.z = 0.25 * (float(relative_angle) / 180.0) * 4.0 # ~ -4 to 4
+        control.linear.x = 0.5 * (float(distance) / 925.0) / 0.5 # ~ -0.5 to 0.5 925 max distance
+        control.angular.z = 0.5 * (float(relative_angle) / 180.0) * 4.0 # ~ -4 to 4
         self.publisher.publish(control)
 
     def timer_callback(self):
